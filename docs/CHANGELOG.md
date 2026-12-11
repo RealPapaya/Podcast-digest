@@ -1,5 +1,15 @@
 # 更新日誌 / Changelog
 
+## [3.2.0] - 2026-12-11
+
+### 多節目
+- 新增 `shows.json` 節目清單；`state.json` 改成每個節目各記進度（舊格式自動搬到 `gooaye`）
+- 新增知識類摘要格式（`src/knowledge.py`），加入「通勤十分鐘」
+- 知識類集數合成一封 Email、一則 LINE carousel、一則 Discord，附單集連結
+- 新增 Discord webhook（股癌也會送精簡版；沒設 `DISCORD_WEBHOOK_URL` 就略過）
+- `main.py` 新增 `--dry-run`、`--check-feeds`、`--show`；workflow 手動執行可選試跑
+- 股癌的 Email、LINE 內容和以前一樣
+
 ## [3.0.0] - 2026-04-17
 
 ### 🎉 重大更新：多 AI API 容錯機制

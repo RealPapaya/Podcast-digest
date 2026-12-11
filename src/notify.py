@@ -386,3 +386,137 @@ def send_line_message(digest: dict) -> bool:
     except Exception as e:
         log.error(f"LINE 發送失敗：{e}")
         return False
+
+
+# ╔══════════════════════════════════════════════╗
+# ║     多節目用的通用寄送（知識類、Discord）       ║
+# ╚══════════════════════════════════════════════╝
+
+LINE_VALIDATE_URL = "https://api.line.me/v2/bot/message/validate/push"
+
+
+def send_email(subject: str, html_content: str, plain_text: str, sender_name: str = "Podcast 筆記") -> bool:
+    """寄一封 HTML Email（不附檔）。需要 GMAIL_USER, GMAIL_APP_PASSWORD, RECIPIENT_EMAIL"""
+    gmail_user = os.environ.get("GMAIL_USER")
+    gmail_pass = os.environ.get("GMAIL_APP_PASSWORD")
+    recipient = os.environ.get("RECIPIENT_EMAIL", gmail_user)
+    if not gmail_user or not gmail_pass:
+        log.warning("未設定 Gmail 環境變數，略過 Email 發送")
+        return False
+
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = subject
+    msg["From"] = f"{sender_name} <{gmail_user}>"
+    msg["To"] = recipient
+    msg.attach(MIMEText(plain_text, "plain", "utf-8"))
+    msg.attach(MIMEText(html_content, "html", "utf-8"))
+    try:
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
+            server.login(gmail_user, gmail_pass)
+            server.sendmail(gmail_user, recipient, msg.as_string())
+        log.info("✅ Email 已寄出（1 位收件人）")
+        return True
+    except smtplib.SMTPAuthenticationError:
+        log.error("Gmail 登入失敗！請確認是否已開啟「應用程式密碼」")
+        return False
+    except Exception as e:
+        log.error(f"Email 發送失敗：{type(e).__name__}")
+        return False
+
+
+def _line_request(url: str, messages: list) -> Optional[requests.Response]:
+    token = os.environ.get("LINE_CHANNEL_ACCESS_TOKEN")
+    user_id = os.environ.get("LINE_USER_ID")
+    if not token or not user_id:
+        log.warning("未設定 LINE 環境變數，略過 LINE")
+        return None
+    body = {"messages": messages} if url == LINE_VALIDATE_URL else {"to": user_id, "messages": messages}
+    try:
+        return requests.post(
+            url,
+            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+            json=body,
+            timeout=15,
+        )
+    except requests.RequestException as e:
+        log.error(f"LINE 連線失敗：{type(e).__name__}")
+        return None
+
+
+def push_line(messages: list) -> bool:
+    """推送 LINE 訊息（每個 message 算一則額度）"""
+    resp = _line_request(LINE_API_URL, messages)
+    if resp is None:
+        return False
+    if resp.status_code == 200:
+        log.info(f"✅ LINE 已推送（{len(messages)} 則）")
+        return True
+    log.error(f"❌ LINE 推送失敗 HTTP {resp.status_code}：{resp.text[:300]}")
+    return False
+
+
+def validate_line(messages: list) -> Optional[bool]:
+    """只檢查 LINE 訊息格式，不會送出、不算額度（dry-run 用）"""
+    resp = _line_request(LINE_VALIDATE_URL, messages)
+    if resp is None:
+        return None
+    if resp.status_code == 200:
+        log.info(f"✅ LINE 格式檢查通過（{len(messages)} 則，未送出）")
+        return True
+    log.error(f"❌ LINE 格式檢查失敗 HTTP {resp.status_code}：{resp.text[:500]}")
+    return False
+
+
+def send_discord(payloads: list) -> Optional[bool]:
+    """用 webhook 送 Discord；沒設定 DISCORD_WEBHOOK_URL 就略過"""
+    url = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
+    if not url:
+        log.info("Discord 沒設定，略過")
+        return None
+    if not (url.startswith("https://discord.com/api/webhooks/") or url.startswith("https://discordapp.com/api/webhooks/")):
+        log.error("❌ DISCORD_WEBHOOK_URL 格式不對（要是 https://discord.com/api/webhooks/...）")
+        return False
+    ok = True
+    for payload in payloads:
+        try:
+            resp = requests.post(url, json=payload, timeout=20)
+        except requests.RequestException as e:
+            log.error(f"❌ Discord 連線失敗：{type(e).__name__}")
+            return False
+        if resp.status_code not in (200, 204):
+            log.error(f"❌ Discord 推送失敗 HTTP {resp.status_code}：{resp.text[:300]}")
+            ok = False
+    if ok:
+        log.info(f"✅ Discord 已推送（{len(payloads)} 則）")
+    return ok
+
+
+def build_discord_investing(digest: dict, episode: dict, show_name: str = "股癌") -> list:
+    """股癌投資筆記的 Discord 精簡版：大盤、導讀、個股、新聞"""
+    def clip(t, n):
+        t = (t or "").strip()
+        return t if len(t) <= n else t[: n - 1] + "…"
+
+    market = digest.get("market_outlook", {})
+    stance = market.get("stance", "中性")
+    emoji = {"看多": "🟢", "看空": "🔴", "觀望": "🟡", "中性": "⚪"}.get(stance, "⚪")
+    color = {"看多": 0x22C55E, "看空": 0xEF4444, "觀望": 0xF59E0B}.get(stance, 0x6B7280)
+    fields = [{"name": f"大盤觀點 {emoji} {stance}", "value": clip(market.get("description", "") or "—", 1024)}]
+    stocks = digest.get("stocks", [])[:8]
+    if stocks:
+        fields.append({"name": "📈 個股", "value": clip("\n".join(
+            f"・{s.get('name', '')} ({s.get('ticker', '')})：{s.get('stance', '')}" for s in stocks), 1024)})
+    news = digest.get("news", [])[:5]
+    if news:
+        fields.append({"name": "📰 新聞", "value": clip("\n".join(f"・{n.get('title', '')}" for n in news), 1024)})
+    embed = {
+        "title": clip(f"🎙️ {show_name} {digest.get('ep_number', '')} 投資筆記", 256),
+        "description": clip(digest.get("intro", ""), 1500),
+        "color": color,
+        "fields": fields,
+        "footer": {"text": f"{digest.get('date', '')} · 僅供參考，不構成投資建議"},
+    }
+    link = episode.get("link", "")
+    if isinstance(link, str) and link.startswith("https://"):
+        embed["url"] = link
+    return [{"username": "Podcast 筆記", "embeds": [embed]}]

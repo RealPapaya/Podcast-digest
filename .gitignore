@@ -3,4 +3,6 @@ audio/
 __pycache__/
 *.pyc
 .DS_Store
-.cachebrief_preview/
+.cache/
+brief_preview/
+preview/

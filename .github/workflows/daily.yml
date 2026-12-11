@@ -1,4 +1,4 @@
-name: 股癌 AI 每日投資筆記
+name: Podcast AI 每日筆記（股癌 + 知識類）
 
 on:
   schedule:
@@ -11,6 +11,21 @@ on:
         required: false
         type: boolean
         default: false
+      dry_run:
+        description: '試跑：分析但不寄送、不更新 state.json，預覽存成 artifact'
+        required: false
+        type: boolean
+        default: false
+      check_feeds:
+        description: '只檢查各節目 RSS 最新一集（不下載、不分析、不寄送）'
+        required: false
+        type: boolean
+        default: false
+      show:
+        description: '只跑 shows.json 裡這個 id（留空 = 全部）'
+        required: false
+        type: string
+        default: ''
 
 jobs:
   digest:
@@ -43,7 +58,28 @@ jobs:
           RECIPIENT_EMAIL: ${{ secrets.RECIPIENT_EMAIL }}
           LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
           LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
-        run: python main.py ${{ github.event.inputs.force == 'true' && '--force' || '' }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          FORCE: ${{ github.event.inputs.force }}
+          DRY_RUN: ${{ github.event.inputs.dry_run }}
+          CHECK_FEEDS: ${{ github.event.inputs.check_feeds }}
+          SHOW: ${{ github.event.inputs.show }}
+        run: |
+          args=()
+          [ "$FORCE" = "true" ] && args+=(--force)
+          [ "$DRY_RUN" = "true" ] && args+=(--dry-run)
+          [ "$CHECK_FEEDS" = "true" ] && args+=(--check-feeds)
+          [ -n "$SHOW" ] && args+=(--show "$SHOW")
+          python main.py "${args[@]}"
+
+      # ── 4b. 試跑時把預覽存成 artifact ─────────────────────────
+      - name: 👀 上傳預覽
+        uses: actions/upload-artifact@v4
+        if: always() && github.event.inputs.dry_run == 'true'
+        with:
+          name: digest-preview
+          path: preview/
+          retention-days: 3
+          if-no-files-found: ignore
 
       # ── 5. 儲存狀態（記錄已處理的集數）──────────────────────
       - name: 💾 提交狀態更新
@@ -53,5 +89,5 @@ jobs:
           git add state.json
           git diff --staged --quiet || git commit -m "chore: update state [skip ci]"
           git push
-        # 即使主程式失敗也嘗試儲存狀態
-        if: always()
+        # 即使主程式失敗也嘗試儲存狀態；試跑和只檢查 RSS 時不存
+        if: always() && github.event.inputs.dry_run != 'true' && github.event.inputs.check_feeds != 'true'
