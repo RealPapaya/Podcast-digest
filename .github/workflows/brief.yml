@@ -1,0 +1,65 @@
+name: 時事早報推送
+
+# 由 Claude 的「時事早報」例行，在寫完早報後呼叫 repository_dispatch 觸發：
+#   gh api -X POST repos/RealPapaya/podcast-digest/dispatches --input brief-dispatch.json
+# 內容放在 client_payload，不 commit 進 repo（repo 是公開的）。
+# 寄送不呼叫任何 AI，不花 token。說明見 docs/brief-delivery-plan.md。
+
+on:
+  repository_dispatch:
+    types: [daily-brief]
+  workflow_dispatch:
+    inputs:
+      payload_file:
+        description: "測試用 payload 檔（repo 內 docs/ 底下）"
+        required: false
+        default: "docs/brief-payload.example.json"
+
+concurrency:
+  group: daily-brief
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  send:
+    name: 寄送早報
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: ✅ Checkout
+        uses: actions/checkout@v4
+
+      - name: 🐍 Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 📦 安裝套件
+        run: pip install requests
+
+      # 用環境變數傳內容，不直接把內容展開在指令裡；也不把內容印到 log
+      - name: 📝 準備早報內容
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PAYLOAD: ${{ toJSON(github.event.client_payload) }}
+          PAYLOAD_FILE: ${{ inputs.payload_file }}
+        run: |
+          if [ "$EVENT_NAME" = "repository_dispatch" ]; then
+            printf '%s' "$PAYLOAD" > "$RUNNER_TEMP/brief.json"
+          else
+            case "$PAYLOAD_FILE" in
+              docs/*.json) cp -- "$PAYLOAD_FILE" "$RUNNER_TEMP/brief.json" ;;
+              *) echo "payload_file 要在 docs/ 底下"; exit 1 ;;
+            esac
+          fi
+
+      - name: 🚀 寄到 Gmail 和 LINE
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          RECIPIENT_EMAIL: ${{ secrets.RECIPIENT_EMAIL }}
+          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+          LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
+        run: python src/brief_notify.py "$RUNNER_TEMP/brief.json"
