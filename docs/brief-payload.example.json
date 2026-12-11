@@ -1,0 +1,29 @@
+{
+  "date": "2026-01-01",
+  "headline": "測試用範例：這一行是當天最重要的一件事",
+  "doc_url": "https://claude.ai/artifact/PHXHLtxNNuZdb6SzgGS1gd",
+  "sections": [
+    {
+      "topic": "半導體",
+      "items": [
+        {
+          "title": "範例新聞標題",
+          "url": "https://example.com/news",
+          "source": "來源名稱",
+          "summary": "一兩句：發生什麼、關鍵數字。",
+          "why": "一句：對你的意義。"
+        }
+      ]
+    },
+    {
+      "topic": "AI 工具與模型",
+      "items": [
+        {
+          "title": "第二則範例（沒有網址也可以）",
+          "summary": "沒有 url 時，標題就不加連結。"
+        }
+      ]
+    }
+  ],
+  "for_channels": ["範例：給其他頻道的一行重點"]
+}

@@ -1,7 +1,7 @@
 # 時事早報推送計畫（Gmail / LINE / 更多管道）
 
-> 狀態：研究與設計（2026-12-11），尚未實作。等 Morris 同意後才改程式。
-> 範圍：只有這份文件，main 和現有程式都沒動。
+> 狀態：2026-12-11 Morris 同意，採用做法 C 實作。程式：`.github/workflows/brief.yml`、`src/brief_notify.py`、範例 `docs/brief-payload.example.json`。
+> 第一版 LINE 用 1 則文字訊息（最多 5000 字），Email 用 HTML。股癌流程沒動。
 
 ## 目標
 
