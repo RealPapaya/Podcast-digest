@@ -1,4 +1,8 @@
 {
-  "last_processed_guid": "840da0e7-17d5-4437-a7f4-fbd900c181a7",
-  "last_processed_title": "EP721 | 🌵"
+  "shows": {
+    "gooaye": {
+      "last_processed_guid": "840da0e7-17d5-4437-a7f4-fbd900c181a7",
+      "last_processed_title": "EP721 | 🌵"
+    }
+  }
 }

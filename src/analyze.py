@@ -217,14 +217,14 @@ def _parse_json(raw: str) -> Optional[dict]:
 # AI Provider Functions
 # ═══════════════════════════════════════════════════════════════
 
-def _build_user_message(transcript: str, episode: dict) -> str:
+def _build_user_message(transcript: str, episode: dict, show_name: str = "股癌") -> str:
     """Build user message with transcript"""
     if len(transcript) > config.MAX_TRANSCRIPT_CHARS:
         log.warning(f"Transcript too long ({len(transcript)} chars), truncating to {config.MAX_TRANSCRIPT_CHARS}")
         transcript = transcript[:config.MAX_TRANSCRIPT_CHARS] + "\n\n[以上為前段內容，後續略]"
 
     return (
-        f"以下是股癌 Podcast {episode['ep_number']}（{episode['date']}）的完整逐字稿，"
+        f"以下是{show_name} Podcast {episode['ep_number']}（{episode['date']}）的完整逐字稿，"
         f"請按格式輸出 JSON 筆記：\n\n"
         f"---逐字稿開始---\n{transcript}\n---逐字稿結束---\n\n請輸出 JSON："
     )
@@ -232,7 +232,7 @@ def _build_user_message(transcript: str, episode: dict) -> str:
 
 # ── Provider 1: Claude (Anthropic) ──────────────────────────────
 
-def _try_claude(user_message: str) -> Optional[dict]:
+def _try_claude(user_message: str, system_prompt: str = SYSTEM_PROMPT) -> Optional[dict]:
     """Try Claude API with retry mechanism"""
     api_key = os.environ.get("ANTHROPIC_API_KEY")
     if not api_key:
@@ -254,7 +254,7 @@ def _try_claude(user_message: str) -> Optional[dict]:
             message = client.messages.create(
                 model=config.CLAUDE_MODEL,
                 max_tokens=config.CLAUDE_MAX_TOKENS,
-                system=SYSTEM_PROMPT,
+                system=system_prompt,
                 messages=[{"role": "user", "content": user_message}],
             )
             
@@ -285,7 +285,7 @@ def _try_claude(user_message: str) -> Optional[dict]:
 
 # ── Provider 2: OpenAI GPT-4o-mini ──────────────────────────────
 
-def _try_openai(user_message: str) -> Optional[dict]:
+def _try_openai(user_message: str, system_prompt: str = SYSTEM_PROMPT) -> Optional[dict]:
     """Try OpenAI API with retry mechanism"""
     api_key = os.environ.get("OPENAI_API_KEY")
     if not api_key:
@@ -308,7 +308,7 @@ def _try_openai(user_message: str) -> Optional[dict]:
                 model=config.OPENAI_MODEL,
                 max_tokens=config.OPENAI_MAX_TOKENS,
                 messages=[
-                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_message},
                 ],
             )
@@ -340,7 +340,7 @@ def _try_openai(user_message: str) -> Optional[dict]:
 
 # ── Provider 3: Google Gemini ───────────────────────────────────
 
-def _try_gemini(user_message: str) -> Optional[dict]:
+def _try_gemini(user_message: str, system_prompt: str = SYSTEM_PROMPT) -> Optional[dict]:
     """Try Gemini API with retry and model fallback"""
     api_key = os.environ.get("GOOGLE_API_KEY")
     if not api_key:
@@ -354,6 +354,10 @@ def _try_gemini(user_message: str) -> Optional[dict]:
         return None
 
     client = genai.Client(api_key=api_key)
+
+    # 股癌維持原本行為；其他格式（如知識類）要把格式說明一起送出
+    if system_prompt is not SYSTEM_PROMPT:
+        user_message = f"{system_prompt}\n\n{user_message}"
     
     # Try multiple Gemini models
     for model_name in config.GEMINI_MODELS:
@@ -399,7 +403,12 @@ def _try_gemini(user_message: str) -> Optional[dict]:
 
 # ── Audio Analysis: Gemini direct audio ────────────────────────
 
-def analyze_audio_gemini(audio_path: Path, episode: dict) -> Optional[dict]:
+def analyze_audio_gemini(
+    audio_path: Path,
+    episode: dict,
+    system_prompt: str = SYSTEM_PROMPT,
+    show_name: str = "股癌",
+) -> Optional[dict]:
     """直接上傳音檔給 Gemini 分析，不需 Whisper 轉錄"""
     api_key = os.environ.get("GOOGLE_API_KEY")
     if not api_key:
@@ -443,7 +452,7 @@ def analyze_audio_gemini(audio_path: Path, episode: dict) -> Optional[dict]:
     log.info(f"✅ 音檔上傳完成：{uploaded.uri}")
 
     prompt = (
-        f"以下是股癌 Podcast {episode.get('ep_number', 'EP???')}（{episode.get('date', '')}）的完整音訊，"
+        f"以下是{show_name} Podcast {episode.get('ep_number', 'EP???')}（{episode.get('date', '')}）的完整音訊，"
         f"請仔細聆聽後，按格式輸出 JSON 筆記："
     )
 
@@ -459,7 +468,7 @@ def analyze_audio_gemini(audio_path: Path, episode: dict) -> Optional[dict]:
                         {"text": prompt},
                     ],
                     config=types.GenerateContentConfig(
-                        system_instruction=SYSTEM_PROMPT,
+                        system_instruction=system_prompt,
                         temperature=config.GENERATION_CONFIG["temperature"],
                         max_output_tokens=65536,
                         top_p=config.GENERATION_CONFIG["top_p"],
@@ -485,8 +494,8 @@ def analyze_audio_gemini(audio_path: Path, episode: dict) -> Optional[dict]:
                         continue
                 log.warning(f"  ❌ Gemini audio ({model_name}): {err}")
                 break
-            if result:
-                break
+        if result:
+            break  # 這個模型成功就不再試下一個（以前會繼續呼叫下一個模型）
 
     try:
         client.files.delete(name=uploaded.name)
@@ -513,7 +522,12 @@ PROVIDERS = [
 ]
 
 
-def analyze_transcript(transcript: str, episode: dict) -> Optional[dict]:
+def analyze_transcript(
+    transcript: str,
+    episode: dict,
+    system_prompt: str = SYSTEM_PROMPT,
+    show_name: str = "股癌",
+) -> Optional[dict]:
     """
     Analyze transcript using multi-provider fallback chain with caching.
     
@@ -531,7 +545,7 @@ def analyze_transcript(transcript: str, episode: dict) -> Optional[dict]:
         return cached
 
     # Build user message
-    user_message = _build_user_message(transcript, episode)
+    user_message = _build_user_message(transcript, episode, show_name)
 
     log.info("🤖 AI Analysis Fallback Chain Started")
     log.info("─" * 50)
@@ -541,7 +555,7 @@ def analyze_transcript(transcript: str, episode: dict) -> Optional[dict]:
         log.info(f"→ Trying {provider_name}...")
         
         try:
-            result = provider_fn(user_message)
+            result = provider_fn(user_message, system_prompt)
         except Exception as e:
             log.error(f"  ❌ Unexpected error: {e}")
             result = None

@@ -9,6 +9,28 @@
 
 ---
 
+## 📻 多節目（shows.json）
+
+要聽的節目寫在 `shows.json`，每個節目各自在 `state.json` 記進度：
+
+- `investing`：股癌那套投資筆記（大盤、個股、族群、Q&A），寄送方式不變
+- `knowledge`：知識類摘要（這集在講什麼、3–5 個重點、金句、提到的書和人、可以做的一件事）。
+  同一次執行的知識類集數合成一封 Email、一則 LINE（每集一張卡，只算 1 則額度）、一則 Discord，都附單集連結
+
+新增節目：在 `shows.json` 加一筆（`id`、`name`、`type`、`apple_id`、`fallback_rss`）。新節目第一次只處理最新一集。
+
+Discord：設定 `DISCORD_WEBHOOK_URL` secret 才會送，沒設定就略過。
+
+試跑（不寄送、不更新 state.json）：
+
+```bash
+python main.py --check-feeds                                  # 只看各節目最新一集
+python main.py --show on-the-way-to-work --dry-run --force    # 分析一集，預覽寫到 preview/
+```
+
+GitHub Actions 的「Podcast AI 每日筆記」手動執行時也有 `dry_run`、`check_feeds`、`show` 選項；試跑的預覽存成 artifact。
+
+
 ## ✨ v3.0 新特性
 
 ### 🔥 三重 AI API 容錯機制

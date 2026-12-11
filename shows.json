@@ -1,0 +1,21 @@
+{
+  "_說明": "要聽的節目清單。type: investing = 股癌那套投資筆記；knowledge = 知識類摘要（在講什麼、重點、金句、提到的書或人、可以做的一件事）。id 是 state.json 記進度用的鍵，改了會從最新一集重來。新節目第一次只處理最新一集。",
+  "shows": [
+    {
+      "id": "gooaye",
+      "name": "股癌",
+      "type": "investing",
+      "apple_id": "1500839292",
+      "fallback_rss": "https://feeds.soundon.fm/podcasts/954689a5-3096-43a4-a80b-7810b219cef3.xml",
+      "enabled": true
+    },
+    {
+      "id": "on-the-way-to-work",
+      "name": "通勤十分鐘",
+      "type": "knowledge",
+      "apple_id": "1515636224",
+      "fallback_rss": "https://feed.firstory.me/rss/user/ckayr2j968jmk087385hqnsm6",
+      "enabled": true
+    }
+  ]
+}
