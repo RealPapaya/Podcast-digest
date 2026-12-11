@@ -1,7 +1,7 @@
 # 時事早報推送計畫（Gmail / LINE / 更多管道）
 
 > 狀態：2026-12-11 Morris 同意，採用做法 C 實作。程式：`.github/workflows/brief.yml`、`src/brief_notify.py`、範例 `docs/brief-payload.example.json`。
-> 第一版 LINE 用 1 則文字訊息（最多 5000 字），Email 用 HTML。股癌流程沒動。
+> 第二版（2026-12-11 Morris 回饋後）：拿掉每則的「對你」；Gmail 是完整版（原文連結、來源、摘要、圖表）；LINE 是 1 則 Flex 卡片；新增 Discord。股癌流程沒動。
 
 ## 目標
 
@@ -147,3 +147,46 @@
 
 - LINE 官方帳號 2026-11 方案：https://tw.linebiz.com/column/LINEOA-2026-Price-Plan/
 - repository_dispatch 欄位限制：https://github.com/peter-evans/repository-dispatch
+
+
+## 6. 第二版 payload 與管道（2026-12-11）
+
+每則的 `why` 不再使用（有也不會顯示）。新增 `charts`，最多 3 張，由 workflow 用 matplotlib 畫成 PNG：Gmail 用 CID 內嵌，Discord 當附件圖片，LINE 不放圖。
+
+```json
+"charts": [
+  {
+    "title": "台積電月營收",
+    "type": "bar",
+    "unit": "億元",
+    "labels": ["7月", "8月", "9月", "10月", "11月"],
+    "series": [{"name": "月營收", "values": [3232, 3358, 3310, 5871, 5619]}],
+    "source_name": "台積電新聞稿",
+    "source_url": "https://實際讀過的資料頁",
+    "note": "一句說明這張圖在看什麼"
+  }
+]
+```
+
+- `type`：`bar` 或 `line`（預設 line）。
+- `labels` 和每個 `series[].values` 長度要一樣；值是數字，缺值用 `null`。最多 4 條 series。
+- 格式不對的圖表會略過，不影響寄送。
+- 數字只能用早報實際讀到的資料，不要編。
+
+各管道：
+
+| 管道 | 內容 | 額度 |
+|---|---|---|
+| Gmail | 完整版：圖表、每則標題連原文、來源、摘要、給其他頻道、完整版按鈕 | — |
+| LINE | 1 則 Flex 卡片：頭條、各主題最多 3 則標題（可點到原文）、「看完整版」按鈕 | 每天 1 則，免費方案 200 則/月 |
+| Discord | Webhook：頭條卡 + 每主題一張 embed（標題連原文、摘要）+ 圖表 | 免費 |
+
+沒設定 secret 的管道會略過；有設定但寄失敗，job 會變紅，GitHub 會寄失敗通知。
+
+### Discord 設定步驟（Morris 要做）
+
+1. 在 Discord 開一個要收早報的伺服器頻道（例如自己的伺服器裡建 `#時事早報`）。
+2. 頻道名稱旁的齒輪「編輯頻道」→「整合」→「Webhook」→「新 Webhook」，名稱可填「時事早報」，按「複製 Webhook 網址」。
+3. 到 GitHub 的 Podcast-digest repo →「Settings」→「Secrets and variables」→「Actions」→「New repository secret」。
+   名稱：`DISCORD_WEBHOOK_URL`，值：剛複製的網址（`https://discord.com/api/webhooks/...`）。
+4. 網址等於密碼，不要貼在聊天或公開的地方；外洩的話在 Discord 刪掉那個 webhook 重建即可。
