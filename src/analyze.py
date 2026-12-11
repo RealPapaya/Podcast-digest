@@ -494,8 +494,8 @@ def analyze_audio_gemini(
                         continue
                 log.warning(f"  ❌ Gemini audio ({model_name}): {err}")
                 break
-            if result:
-                break
+        if result:
+            break  # 這個模型成功就不再試下一個（以前會繼續呼叫下一個模型）
 
     try:
         client.files.delete(name=uploaded.name)
