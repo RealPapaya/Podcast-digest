@@ -39,15 +39,15 @@ jobs:
       - name: 📦 安裝套件
         run: pip install requests
 
-      # 用環境變數傳內容，不直接把內容展開在指令裡；也不把內容印到 log
+      # 內容從 runner 上的事件檔 $GITHUB_EVENT_PATH 讀，不放進 env：
+      # Actions 會把步驟的 env 值印在公開的 log 裡，早報內容不能經過 env。
       - name: 📝 準備早報內容
         env:
           EVENT_NAME: ${{ github.event_name }}
-          PAYLOAD: ${{ toJSON(github.event.client_payload) }}
           PAYLOAD_FILE: ${{ inputs.payload_file }}
         run: |
           if [ "$EVENT_NAME" = "repository_dispatch" ]; then
-            printf '%s' "$PAYLOAD" > "$RUNNER_TEMP/brief.json"
+            cp -- "$GITHUB_EVENT_PATH" "$RUNNER_TEMP/brief.json"
           else
             case "$PAYLOAD_FILE" in
               docs/*.json) cp -- "$PAYLOAD_FILE" "$RUNNER_TEMP/brief.json" ;;
