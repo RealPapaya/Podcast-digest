@@ -26,7 +26,7 @@ jobs:
   send:
     name: 寄送早報
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - name: ✅ Checkout
         uses: actions/checkout@v4
@@ -36,8 +36,11 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: 📦 安裝套件
-        run: pip install requests
+      - name: 📦 安裝套件和中文字型（畫圖表用）
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends fonts-noto-cjk > /dev/null
+          pip install requests matplotlib
 
       # 內容從 runner 上的事件檔 $GITHUB_EVENT_PATH 讀，不放進 env：
       # Actions 會把步驟的 env 值印在公開的 log 裡，早報內容不能經過 env。
@@ -55,11 +58,12 @@ jobs:
             esac
           fi
 
-      - name: 🚀 寄到 Gmail 和 LINE
+      - name: 🚀 寄到 Gmail、LINE、Discord
         env:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           RECIPIENT_EMAIL: ${{ secrets.RECIPIENT_EMAIL }}
           LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
           LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: python src/brief_notify.py "$RUNNER_TEMP/brief.json"

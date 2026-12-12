@@ -10,8 +10,7 @@
           "title": "範例新聞標題",
           "url": "https://example.com/news",
           "source": "來源名稱",
-          "summary": "一兩句：發生什麼、關鍵數字。",
-          "why": "一句：對你的意義。"
+          "summary": "兩三句：發生什麼、關鍵數字、背景。"
         }
       ]
     },
@@ -22,7 +21,28 @@
           "title": "第二則範例（沒有網址也可以）",
           "summary": "沒有 url 時，標題就不加連結。"
         }
-      ]
+      ],
+      "note": "可省略：這個主題的補充說明"
+    }
+  ],
+  "charts": [
+    {
+      "title": "範例：月營收（億元）",
+      "type": "bar",
+      "unit": "億元",
+      "labels": ["7月", "8月", "9月", "10月", "11月"],
+      "series": [{"name": "月營收", "values": [100, 120, 115, 130, 125]}],
+      "source_name": "範例來源",
+      "source_url": "https://example.com/data",
+      "note": "一句說明這張圖在看什麼。"
+    },
+    {
+      "title": "範例：指數走勢",
+      "type": "line",
+      "unit": "點",
+      "labels": ["12/5", "12/8", "12/9", "12/10", "12/11"],
+      "series": [{"name": "指數A", "values": [100, 102, 101, 104, 99]}],
+      "source_name": "範例來源"
     }
   ],
   "for_channels": ["範例：給其他頻道的一行重點"]
