@@ -23,7 +23,7 @@
 | 🤖 AI | 依類別分組：模型與產品發布、公司與產業動態、政策與監管、台灣相關 | **muse 每天 20:00 寄到你信箱的「每日 AI 金融科技新聞」**（優先），再補 OpenAI、Google AI 官方部落格，TechCrunch AI、iThome、中央社科技、Simon Willison、Hacker News（250 分以上） | 信件用 IMAP 讀（見第 4.1 節）、RSS | Gemini 1 次 |
 | | GitHub Trending | github.com/trending 當日前 5 | 讀網頁 | 不花 |
 | | 創作者解說 | 科技浪 Tech.wav（哈利說）最新一集標題和節目說明 | Podcast RSS（Firstory） | 不花 |
-| 🌐 全球 | 依類別分組：國際政治、全球時事、運動、時尚與文化 | BBC World、Guardian World、Al Jazeera、NPR World、BBC Sport、Guardian Sport、ESPN、Guardian Fashion、Vogue、BBC 文化 | RSS（英文，Gemini 翻成中文） | Gemini 1 次 |
+| 🌐 全球 | 依類別分組：國際政治、全球時事、運動、時尚與文化 | BBC World、DW、Al Jazeera、NPR World、BBC Sport、Sky Sports、ESPN、WWD、Vogue、BBC 文化 | RSS（英文，Gemini 翻成中文） | Gemini 1 次 |
 
 AI 早報照你 muse 整理的分類：A–D 由 Gemini 分類；E「創作者解說」獨立一區並註明「是觀點，不是一手新聞」；F「待查核」不另開區，只有單一來源的傳聞在標題前加【待查核】。
 

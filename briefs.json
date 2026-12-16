@@ -158,8 +158,8 @@
           "url": "https://feeds.bbci.co.uk/news/world/rss.xml"
         },
         {
-          "name": "Guardian World",
-          "url": "https://www.theguardian.com/world/rss"
+          "name": "DW",
+          "url": "https://rss.dw.com/rdf/rss-en-world"
         },
         {
           "name": "Al Jazeera",
@@ -174,16 +174,16 @@
           "url": "https://feeds.bbci.co.uk/sport/rss.xml"
         },
         {
-          "name": "Guardian Sport",
-          "url": "https://www.theguardian.com/sport/rss"
+          "name": "Sky Sports",
+          "url": "https://www.skysports.com/rss/12040"
         },
         {
           "name": "ESPN",
           "url": "https://www.espn.com/espn/rss/news"
         },
         {
-          "name": "Guardian Fashion",
-          "url": "https://www.theguardian.com/fashion/rss"
+          "name": "WWD",
+          "url": "https://wwd.com/feed/"
         },
         {
           "name": "Vogue",
