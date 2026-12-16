@@ -11,6 +11,7 @@ import calendar
 import html
 import json
 import logging
+import os
 import re
 import time
 from datetime import datetime, timedelta, timezone
@@ -228,7 +229,7 @@ def fetch_twse_institutional() -> Optional[dict]:
 # ── Podcast ────────────────────────────────────────────────────
 
 
-def load_podcast_digest(show_id: str, max_age_hours: int = 72) -> Optional[dict]:
+def load_podcast_digest(show_id: str, max_age_hours: int = 100) -> Optional[dict]:
     """main.py 處理完一集會存 .digests/<id>.json（由 Actions cache 帶到這裡）。只取最近的。"""
     path = DIGESTS_DIR / f"{show_id}.json"
     if not path.exists():
@@ -276,23 +277,150 @@ def fetch_creator_latest(creator: dict, hours: int = 24 * 8) -> Optional[dict]:
 # ── SOLOMON ─────────────────────────────────────────────────────
 
 
-def fetch_solomon(url: str) -> Optional[str]:
+def fetch_solomon(path: str) -> Optional[str]:
     """
-    讀 Solomon 在你電腦上產出的晨報／盤前快報。Solomon 跑在你的電腦（D:\\Google AI\\Solomon），
-    雲端讀不到本機檔案，所以要由 Solomon 把當天的文字放到一個「秘密 Gist」，這裡讀它的 raw 網址。
-    沒設定 SOLOMON_BRIEF_URL 就回 None。只接受 gist.githubusercontent.com。
+    讀 Solomon 在 Actions 裡跑出來的盤前快報（morning-brief.yml 先 checkout RealPapaya/Solomon、
+    跑 scripts/solomon_premarket.py，把結果寫到 SOLOMON_BRIEF_FILE）。沒有檔案就回 None。
     """
-    if not url.startswith("https://gist.githubusercontent.com/"):
-        log.warning("   ⚠️ SOLOMON_BRIEF_URL 要是 https://gist.githubusercontent.com/ 開頭，略過")
+    if not path:
         return None
-    try:
-        text = _get(url).text.strip()
-    except Exception as exc:  # noqa: BLE001
-        log.warning(f"   ⚠️ Solomon 讀取失敗：{type(exc).__name__}")
+    f = Path(path)
+    if not f.exists():
+        log.info("   ℹ️ Solomon 今天沒有產出（沒設定 SOLOMON_REPO_TOKEN 或執行失敗），略過")
         return None
-    today = datetime.now(TPE).strftime("%Y-%m-%d")
-    if today not in text[:300]:
-        log.info("   ℹ️ Solomon 今天的內容還沒上傳（開頭找不到今天日期），略過")
+    text = f.read_text(encoding="utf-8").strip()
+    if not text:
         return None
     log.info("   📥 Solomon：OK")
     return text
+
+
+# ── 信箱（muse 的每日整理信）───────────────────────────────────
+
+
+_URL_RE = re.compile(r"https?://[^\s)）>\]】]+")
+_ITEM_HEAD_RE = re.compile(r"^\s*(?:\d+\s*[.、．)]|[-•●■◆])\s*")
+_FIELD_RE = re.compile(r"^\s*(摘要|來源|為什麼重要|原文連結|原文|連結|發布日期)\s*[：:]\s*(.*)$")
+
+
+def _mail_text(msg) -> str:
+    """取信件的純文字內容；只有 HTML 就粗略去掉標籤。"""
+
+    plain, html = [], []
+    for part in (msg.walk() if msg.is_multipart() else [msg]):
+        ctype = part.get_content_type()
+        if part.get_filename():
+            continue
+        try:
+            body = part.get_payload(decode=True).decode(part.get_content_charset() or "utf-8", "replace")
+        except Exception:  # noqa: BLE001
+            continue
+        if ctype == "text/plain":
+            plain.append(body)
+        elif ctype == "text/html":
+            html.append(body)
+    if plain:
+        return "\n".join(plain)
+    text = "\n".join(html)
+    text = re.sub(r"(?i)<br\s*/?>|</p>|</div>|</li>|</h\d>", "\n", text)
+    text = re.sub(r'(?i)<a [^>]*href="([^"]+)"[^>]*>(.*?)</a>', r"\2 \1", text)
+    return re.sub(r"<[^>]+>", "", text)
+
+
+def parse_mail_items(text: str, mail_name: str, published: str) -> list:
+    """
+    把整理信切成一則一則：每則以一個原文網址為界，往前找標題和「摘要／來源」欄位。
+    信件內容只當資料用，裡面寫什麼都不會被當成指令執行。
+    """
+    lines = [ln.rstrip() for ln in text.replace("\r", "").split("\n")]
+    items, block = [], []
+    for ln in lines:
+        block.append(ln)
+        m = _URL_RE.search(ln)
+        if not m:
+            continue
+        url = _safe_url(m.group(0).rstrip(".,，。"))
+        fields, title_lines, leftover = {}, [], {}
+        for b in block:
+            fm = _FIELD_RE.match(b)
+            if fm:
+                # 有些信把「摘要」放在網址後面：標題出現前的欄位屬於上一則
+                (fields if title_lines else leftover).setdefault(fm.group(1), fm.group(2).strip())
+            elif b.strip() and not _URL_RE.search(b) and not set(b.strip()) <= set("-=—_*"):
+                title_lines.append(b.strip())
+        block = []
+        if items and leftover.get("摘要") and not items[-1]["snippet"]:
+            items[-1]["snippet"] = _clean(leftover["摘要"], 400)
+        if not title_lines:
+            fields = {**leftover, **fields}
+        if not url or not title_lines:
+            continue
+        numbered = [t for t in title_lines if _ITEM_HEAD_RE.match(t)]
+        title = _ITEM_HEAD_RE.sub("", numbered[-1] if numbered else title_lines[-1])
+        source = fields.get("來源", "").split("｜")[0].split("，")[0].split(",")[0].strip()
+        items.append({
+            "title": _clean(title, 120),
+            "url": url,
+            "source": f"{mail_name}（{source}）" if source else mail_name,
+            "published": published,
+            "snippet": _clean(fields.get("摘要", "") + " " + fields.get("為什麼重要", ""), 400),
+        })
+    for b in block:  # 最後一則網址後面的摘要
+        fm = _FIELD_RE.match(b)
+        if fm and fm.group(1) == "摘要" and items and not items[-1]["snippet"]:
+            items[-1]["snippet"] = _clean(fm.group(2), 400)
+    return items
+
+
+def fetch_mail_items(spec: dict) -> Optional[list]:
+    """
+    用 IMAP 讀信箱裡最新一封符合主旨的整理信（例如 muse 每天 20:00 寄的「每日 AI 金融科技新聞」）。
+    需要 MAIL_IMAP_USER、MAIL_IMAP_APP_PASSWORD 兩個 secret（Gmail 應用程式密碼）。
+    沒設定回 None；設定了但沒有信回 []。log 只寫封數和則數，不寫內容。
+    """
+    import email
+    import imaplib
+    from email.header import decode_header, make_header
+    from email.utils import parsedate_to_datetime
+
+    user = os.environ.get("MAIL_IMAP_USER", "").strip()
+    password = os.environ.get("MAIL_IMAP_APP_PASSWORD", "").replace(" ", "").strip()
+    if not user or not password:
+        log.info(f"   ℹ️ 沒設定 MAIL_IMAP_USER／MAIL_IMAP_APP_PASSWORD，{spec['name']} 略過")
+        return None
+    since = datetime.now(timezone.utc) - timedelta(hours=spec.get("hours", 36))
+    imap = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=30)
+    try:
+        imap.login(user, password)
+        imap.select('"[Gmail]/All Mail"', readonly=True)
+        days = max(1, spec.get("hours", 36) // 24 + 1)
+        typ, data = imap.search(None, "X-GM-RAW", f'"from:me newer_than:{days}d"')
+        ids = (data[0] or b"").split()[-30:] if typ == "OK" else []
+        best = None
+        for mid in reversed(ids):
+            typ, msg_data = imap.fetch(mid, "(BODY.PEEK[])")
+            if typ != "OK" or not msg_data or not isinstance(msg_data[0], tuple):
+                continue
+            msg = email.message_from_bytes(msg_data[0][1])
+            subject = str(make_header(decode_header(msg.get("Subject", ""))))
+            if spec["subject"] not in subject:
+                continue
+            try:
+                ts = parsedate_to_datetime(msg.get("Date"))
+            except Exception:  # noqa: BLE001
+                continue
+            if ts < since:
+                continue
+            if best is None or ts > best[0]:
+                best = (ts, msg)
+    finally:
+        try:
+            imap.logout()
+        except Exception:  # noqa: BLE001
+            pass
+    if not best:
+        log.info(f"   📥 {spec['name']}：最近沒有新信")
+        return []
+    items = parse_mail_items(_mail_text(best[1]), spec["name"], best[0].astimezone(TPE).strftime("%m/%d %H:%M"))
+    log.info(f"   📥 {spec['name']}：1 封，{len(items)} 則")
+    return items

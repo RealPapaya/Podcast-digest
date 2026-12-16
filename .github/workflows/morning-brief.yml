@@ -1,6 +1,6 @@
-name: 每日早報（金融、時事、AI）
+name: 每日早報（金融、時事、AI、全球）
 
-# 整個流程在這裡跑：抓 RSS／行情 → Gemini 免費額度寫摘要 → 寄 Gmail、LINE、Discord。
+# 整個流程在這裡跑：抓 RSS／行情／muse 整理信、跑 Solomon → Gemini 免費額度寫摘要 → 寄 Gmail、LINE、Discord。
 # 不經過 Claude，不花 Claude token，也不需要 Claude 那邊的 GitHub 權限。
 # 說明見 docs/brief-redesign-plan.md。
 #
@@ -42,7 +42,9 @@ jobs:
   brief:
     name: 產生並寄出早報
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
+    env:
+      HAS_SOLOMON: ${{ secrets.SOLOMON_REPO_TOKEN != '' }}
     steps:
       # 用最新的 main（而不是觸發當下的 commit），才看得到前一次寫進 state.json 的「今天寄過了」
       - name: ✅ Checkout
@@ -69,6 +71,62 @@ jobs:
           key: podcast-digests-${{ github.run_id }}
           restore-keys: podcast-digests-
 
+      # 今天已經寄過就不用跑 Solomon（第二次排程只是保底）
+      - name: 🔎 今天寄過了嗎
+        id: guard
+        env:
+          FORCE: ${{ inputs.force }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          today = datetime.now(ZoneInfo("Asia/Taipei")).strftime("%Y-%m-%d")
+          try:
+              sent = json.load(open("state.json", encoding="utf-8")).get("morning_brief", {}).get("last_sent") == today
+          except Exception:
+              sent = False
+          skip = sent and os.environ.get("FORCE") != "true" and os.environ.get("DRY_RUN") != "true" and os.environ.get("EVENT") != "pull_request"
+          print(f"skip={'true' if skip else 'false'}")
+          PY
+
+      # SOLOMON：用只讀的 token 取得私人 repo，在這台機器上跑盤前快報（不呼叫 LLM）
+      - name: 📊 取得 Solomon
+        if: env.HAS_SOLOMON == 'true' && steps.guard.outputs.skip != 'true'
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: RealPapaya/Solomon
+          token: ${{ secrets.SOLOMON_REPO_TOKEN }}
+          path: _solomon
+          persist-credentials: false
+
+      - name: ♻️ 取回 Solomon 資料庫
+        if: env.HAS_SOLOMON == 'true' && steps.guard.outputs.skip != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: _solomon/data
+          key: solomon-data-${{ github.run_id }}
+          restore-keys: solomon-data-
+
+      - name: 📊 跑 Solomon 盤前快報
+        if: env.HAS_SOLOMON == 'true' && steps.guard.outputs.skip != 'true'
+        continue-on-error: true
+        timeout-minutes: 20
+        run: |
+          [ -f _solomon/pyproject.toml ] || { echo "沒有取得 Solomon，略過"; exit 0; }
+          pip install -q -e ./_solomon
+          cd _solomon && python "$GITHUB_WORKSPACE/scripts/solomon_premarket.py" "$RUNNER_TEMP/solomon-premarket.md"
+
+      - name: 💾 保留 Solomon 資料庫
+        if: always() && env.HAS_SOLOMON == 'true' && steps.guard.outputs.skip != 'true' && hashFiles('_solomon/data/**') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: _solomon/data
+          key: solomon-data-${{ github.run_id }}
+
       # PR 一律試跑；手動可選試跑；排程一律正式寄
       - name: 🚀 產生並寄出
         env:
@@ -79,7 +137,9 @@ jobs:
           LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
           LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          SOLOMON_BRIEF_URL: ${{ secrets.SOLOMON_BRIEF_URL }}
+          MAIL_IMAP_USER: ${{ secrets.MAIL_IMAP_USER }}
+          MAIL_IMAP_APP_PASSWORD: ${{ secrets.MAIL_IMAP_APP_PASSWORD }}
+          SOLOMON_BRIEF_FILE: ${{ runner.temp }}/solomon-premarket.md
           EVENT: ${{ github.event_name }}
           DRY_RUN: ${{ inputs.dry_run }}
           FORCE: ${{ inputs.force }}

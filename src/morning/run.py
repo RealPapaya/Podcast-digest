@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
 """
-每日早報：金融、時事、AI 三份，送到 Gmail、LINE、Discord。
+每日早報：金融、時事、AI、全球四份，送到 Gmail、LINE、Discord。
 
 整個流程在這個 repo 的 GitHub Actions 裡跑，不經過 Claude，不花 Claude 的 token：
-  1. 抓新聞（RSS、鉅亨網 API）、行情（yfinance、證交所）、GitHub Trending、Podcast 摘要
+  1. 抓新聞（RSS、鉅亨網 API）、行情（yfinance、證交所）、GitHub Trending、Podcast 摘要、
+     muse 每天寄的整理信（IMAP）、Solomon 盤前快報（同一個 Actions 先跑）
   2. 每份早報呼叫一次 Gemini 挑重點寫摘要（免費額度內）；失敗就寄標題清單
-  3. 用 brief_notify 的版面寄出：Email 三封、Discord 三則、LINE 一則（三張卡片的輪播）
+  3. 用 brief_notify 的版面寄出：Email 每份一封、Discord 每份一則、LINE 每份一則
+     （LINE 一次推送多則只算 1 則額度）
 
 用法：
   python -m src.morning.run                # 正式寄出（今天寄過就略過）
@@ -36,7 +38,8 @@ log = logging.getLogger("morning")
 CONFIG_FILE = Path("briefs.json")
 STATE_FILE = Path("state.json")
 PREVIEW_DIR = Path("brief_preview")
-LINE_CAROUSEL_MAX_BYTES = 45_000  # 輪播上限 50KB
+LINE_MESSAGE_MAX_BYTES = 28_000  # 單則 Flex 上限 30KB
+LINE_MAX_MESSAGES = 5  # 一次推送最多 5 則
 
 
 # ── 各區塊 ──────────────────────────────────────────────────────
@@ -132,6 +135,16 @@ def build_brief(cfg: dict, brief: dict, shows: dict, today: str) -> dict:
             charts.append(chart)
 
     candidates, failed = sources.collect_news(brief.get("feeds", []), cfg.get("news_hours", 30))
+    for spec in brief.get("mail_sources", []):
+        try:
+            got = sources.fetch_mail_items(spec)
+        except Exception as exc:  # noqa: BLE001
+            log.warning(f"   ⚠️ {spec['name']} 讀取失敗：{type(exc).__name__}")
+            got = None
+            failed.append(spec["name"])
+        if got:
+            seen = {c["url"].split("?")[0] for c in got}
+            candidates = got + [c for c in candidates if c["url"].split("?")[0] not in seen]
     headline, items, used_ai = compose.summarize(brief, candidates, cfg.get("gemini_models", []))
     news = news_sections(brief, items)
 
@@ -139,7 +152,7 @@ def build_brief(cfg: dict, brief: dict, shows: dict, today: str) -> dict:
     for sid in brief.get("podcasts", []):
         d = sources.load_podcast_digest(sid)
         if not d:
-            log.info(f"   ℹ️ {shows.get(sid, sid)}：最近 3 天沒有新一集")
+            log.info(f"   ℹ️ {shows.get(sid, sid)}：最近 4 天沒有新一集的摘要")
             continue
         pods.append(gooaye_section(d) if d.get("type") == "investing" else knowledge_section(d, shows.get(sid, sid)))
 
@@ -147,12 +160,11 @@ def build_brief(cfg: dict, brief: dict, shows: dict, today: str) -> dict:
     sections += pods + news if brief.get("market") else news + pods
 
     if brief.get("solomon"):
-        url = os.environ.get("SOLOMON_BRIEF_URL", "").strip()
-        text = sources.fetch_solomon(url) if url else None
+        text = sources.fetch_solomon(os.environ.get("SOLOMON_BRIEF_FILE", "").strip())
         if text:
             sections.append({"topic": "SOLOMON", "text": text[:3500]})
-        elif not url:
-            log.info("   ℹ️ 沒設定 SOLOMON_BRIEF_URL，Solomon 區塊略過")
+        else:
+            failed.append("Solomon")
 
     if brief.get("github_trending"):
         try:
@@ -198,36 +210,35 @@ def build_brief(cfg: dict, brief: dict, shows: dict, today: str) -> dict:
 # ── 寄送 ────────────────────────────────────────────────────────
 
 
-def build_line_carousel(payloads: list) -> dict:
-    msg = None
-    for n in (3, 2, 1):
-        bubbles = []
-        for p in payloads:
-            b = bn.build_line_flex(p, n)["contents"]
-            b["size"] = "mega"
-            bubbles.append(b)
-        msg = {"type": "flex", "altText": f"今日早報 {payloads[0]['date']}：" + "／".join(p["name"] for p in payloads),
-               "contents": {"type": "carousel", "contents": bubbles}}
-        if len(json.dumps(msg, ensure_ascii=False).encode("utf-8")) <= LINE_CAROUSEL_MAX_BYTES:
-            break
-    return msg
+def build_line_messages(payloads: list) -> list:
+    """每份早報一則 Flex 訊息；一次推送最多 5 則，整次只算 1 則額度。"""
+    msgs = []
+    for p in payloads[:LINE_MAX_MESSAGES]:
+        msg = None
+        for n in (4, 3, 2, 1):
+            msg = bn.build_line_flex(p, n)
+            if len(json.dumps(msg, ensure_ascii=False).encode("utf-8")) <= LINE_MESSAGE_MAX_BYTES:
+                break
+        msgs.append(msg)
+    return msgs
 
 
-def send_line_carousel(payloads: list):
+def send_line(payloads: list):
     import requests
 
     token, user_id = os.environ.get("LINE_CHANNEL_ACCESS_TOKEN"), os.environ.get("LINE_USER_ID")
     if not token or not user_id:
         log.info("LINE 沒設定，略過")
         return None
+    msgs = build_line_messages(payloads)
     try:
-        resp = requests.post(bn.LINE_API_URL, timeout=15, json={"to": user_id, "messages": [build_line_carousel(payloads)]},
+        resp = requests.post(bn.LINE_API_URL, timeout=15, json={"to": user_id, "messages": msgs},
                              headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
     except requests.RequestException as exc:
         log.error(f"❌ LINE 連線失敗：{type(exc).__name__}")
         return False
     if resp.status_code == 200:
-        log.info(f"✅ LINE 已推送（1 則，{len(payloads)} 張卡片）")
+        log.info(f"✅ LINE 已推送 {len(msgs)} 則（一次推送，算 1 則額度）")
         return True
     log.error(f"❌ LINE 推送失敗 HTTP {resp.status_code}：{resp.text[:300]}")
     return False
@@ -239,7 +250,7 @@ def deliver(payloads: list) -> dict:
         charts = bn.render_charts(p)
         results["gmail"].append(bn.send_gmail(p, charts))
         results["discord"].append(bn.send_discord(p, charts))
-    results["line"] = [send_line_carousel(payloads)]
+    results["line"] = [send_line(payloads)]
     return results
 
 
@@ -258,9 +269,9 @@ def dry_run(payloads: list) -> None:
         (out / "email.html").write_text(bn.render_email_html(p, charts, img_src=lambda i: f"chart{i}.png"), encoding="utf-8")
         (out / "discord.json").write_text(json.dumps(bn.build_discord(p, charts), ensure_ascii=False, indent=2), encoding="utf-8")
         (out / "payload.json").write_text(json.dumps(p, ensure_ascii=False, indent=2), encoding="utf-8")
-    carousel = build_line_carousel(payloads)
-    (PREVIEW_DIR / "line.json").write_text(json.dumps(carousel, ensure_ascii=False, indent=2), encoding="utf-8")
-    validate_line([carousel])
+    msgs = build_line_messages(payloads)
+    (PREVIEW_DIR / "line.json").write_text(json.dumps(msgs, ensure_ascii=False, indent=2), encoding="utf-8")
+    validate_line(msgs)
     log.info(f"預覽已寫到 {PREVIEW_DIR}/")
 
 

@@ -1,6 +1,9 @@
 {
-  "_說明": "每天早上三份早報的來源設定。改這個檔就能換來源，不用改程式。type 省略 = 一般 RSS；cnyes = 鉅亨網 API。摘要用 Gemini（GOOGLE_API_KEY），失敗時改寄標題清單，照樣送達。",
-  "gemini_models": ["gemini-2.5-flash", "gemini-2.5-flash-lite"],
+  "_說明": "每天早上四份早報（金融、時事、AI、全球）的來源設定。改這個檔就能換來源，不用改程式。type 省略 = 一般 RSS；cnyes = 鉅亨網 API。摘要用 Gemini（GOOGLE_API_KEY），失敗時改寄標題清單，照樣送達。",
+  "gemini_models": [
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite"
+  ],
   "news_hours": 30,
   "briefs": [
     {
@@ -9,32 +12,74 @@
       "emoji": "💹",
       "market": true,
       "solomon": true,
-      "podcasts": ["gooaye"],
+      "podcasts": [
+        "gooaye"
+      ],
       "max_items": 6,
       "focus": "台股、美股、總經與央行、半導體與 AI 供應鏈對市場的影響。優先挑會影響隔天台股的消息。",
       "feeds": [
-        {"name": "鉅亨網", "type": "cnyes", "category": "tw_stock"},
-        {"name": "鉅亨網", "type": "cnyes", "category": "wd_stock"},
-        {"name": "中央社財經", "url": "https://feeds.feedburner.com/rsscna/finance"},
-        {"name": "Yahoo 股市", "url": "https://tw.stock.yahoo.com/rss?category=tw-market"},
-        {"name": "CNBC", "url": "https://www.cnbc.com/id/20910258/device/rss/rss.html"},
-        {"name": "Fed", "url": "https://www.federalreserve.gov/feeds/press_all.xml"}
+        {
+          "name": "鉅亨網",
+          "type": "cnyes",
+          "category": "tw_stock"
+        },
+        {
+          "name": "鉅亨網",
+          "type": "cnyes",
+          "category": "wd_stock"
+        },
+        {
+          "name": "中央社財經",
+          "url": "https://feeds.feedburner.com/rsscna/finance"
+        },
+        {
+          "name": "Yahoo 股市",
+          "url": "https://tw.stock.yahoo.com/rss?category=tw-market"
+        },
+        {
+          "name": "CNBC",
+          "url": "https://www.cnbc.com/id/20910258/device/rss/rss.html"
+        },
+        {
+          "name": "Fed",
+          "url": "https://www.federalreserve.gov/feeds/press_all.xml"
+        }
       ]
     },
     {
       "id": "current",
       "name": "時事早報",
       "emoji": "🌏",
-      "podcasts": ["on-the-way-to-work"],
+      "podcasts": [
+        "on-the-way-to-work"
+      ],
       "max_items": 6,
-      "focus": "台灣、兩岸與國際的重要時事，政治、社會、生活。不要財經細節和個股。",
+      "focus": "台灣與兩岸的重要時事，政治、社會、生活。國際新聞只挑跟台灣有關的（全球新聞在全球早報）。不要財經細節和個股。",
       "feeds": [
-        {"name": "中央社政治", "url": "https://feeds.feedburner.com/rsscna/politics"},
-        {"name": "中央社國際", "url": "https://feeds.feedburner.com/rsscna/intworld"},
-        {"name": "中央社兩岸", "url": "https://feeds.feedburner.com/rsscna/mainland"},
-        {"name": "中央社社會", "url": "https://feeds.feedburner.com/rsscna/social"},
-        {"name": "中央社生活", "url": "https://feeds.feedburner.com/rsscna/lifehealth"},
-        {"name": "BBC 中文", "url": "https://feeds.bbci.co.uk/zhongwen/trad/rss.xml"}
+        {
+          "name": "中央社政治",
+          "url": "https://feeds.feedburner.com/rsscna/politics"
+        },
+        {
+          "name": "中央社國際",
+          "url": "https://feeds.feedburner.com/rsscna/intworld"
+        },
+        {
+          "name": "中央社兩岸",
+          "url": "https://feeds.feedburner.com/rsscna/mainland"
+        },
+        {
+          "name": "中央社社會",
+          "url": "https://feeds.feedburner.com/rsscna/social"
+        },
+        {
+          "name": "中央社生活",
+          "url": "https://feeds.feedburner.com/rsscna/lifehealth"
+        },
+        {
+          "name": "BBC 中文",
+          "url": "https://feeds.bbci.co.uk/zhongwen/trad/rss.xml"
+        }
       ]
     },
     {
@@ -42,9 +87,14 @@
       "name": "AI 早報",
       "emoji": "🤖",
       "github_trending": true,
-      "max_items": 8,
-      "focus": "AI 模型與產品發布、公司與產業動態、政策與監管、台灣相關。只寫來源裡有的事實，產品、價格、日期以來源原文為準。",
-      "categories": ["模型與產品發布", "公司與產業動態", "政策與監管", "台灣相關"],
+      "max_items": 10,
+      "focus": "AI 模型與產品發布、公司與產業動態、政策與監管、台灣相關。muse 信件整理的新聞優先考慮，再補 RSS 新聞裡 muse 沒有的。只寫來源裡有的事實，產品、價格、日期以來源原文為準。",
+      "categories": [
+        "模型與產品發布",
+        "公司與產業動態",
+        "政策與監管",
+        "台灣相關"
+      ],
       "creators": [
         {
           "name": "科技浪 Tech.wav（哈利說）",
@@ -53,13 +103,96 @@
         }
       ],
       "feeds": [
-        {"name": "OpenAI", "url": "https://openai.com/news/rss.xml"},
-        {"name": "Google AI", "url": "https://blog.google/technology/ai/rss/"},
-        {"name": "TechCrunch", "url": "https://techcrunch.com/category/artificial-intelligence/feed/"},
-        {"name": "iThome", "url": "https://www.ithome.com.tw/rss"},
-        {"name": "中央社科技", "url": "https://feeds.feedburner.com/rsscna/technology"},
-        {"name": "Simon Willison", "url": "https://simonwillison.net/atom/everything/"},
-        {"name": "Hacker News", "url": "https://hnrss.org/frontpage?points=250"}
+        {
+          "name": "OpenAI",
+          "url": "https://openai.com/news/rss.xml"
+        },
+        {
+          "name": "Google AI",
+          "url": "https://blog.google/technology/ai/rss/"
+        },
+        {
+          "name": "TechCrunch",
+          "url": "https://techcrunch.com/category/artificial-intelligence/feed/"
+        },
+        {
+          "name": "iThome",
+          "url": "https://www.ithome.com.tw/rss"
+        },
+        {
+          "name": "中央社科技",
+          "url": "https://feeds.feedburner.com/rsscna/technology"
+        },
+        {
+          "name": "Simon Willison",
+          "url": "https://simonwillison.net/atom/everything/"
+        },
+        {
+          "name": "Hacker News",
+          "url": "https://hnrss.org/frontpage?points=250"
+        }
+      ],
+      "mail_sources": [
+        {
+          "name": "muse 每日 AI 金融科技新聞",
+          "subject": "每日 AI 金融科技新聞",
+          "hours": 36
+        }
+      ]
+    },
+    {
+      "id": "world",
+      "name": "全球早報",
+      "emoji": "🌐",
+      "max_items": 8,
+      "focus": "全球的國際政治、重大時事、運動、時尚。四類各挑 1–3 則，不要全挑同一類。不要台灣內政和財經個股。",
+      "categories": [
+        "國際政治",
+        "全球時事",
+        "運動",
+        "時尚與文化"
+      ],
+      "feeds": [
+        {
+          "name": "BBC World",
+          "url": "https://feeds.bbci.co.uk/news/world/rss.xml"
+        },
+        {
+          "name": "Guardian World",
+          "url": "https://www.theguardian.com/world/rss"
+        },
+        {
+          "name": "Al Jazeera",
+          "url": "https://www.aljazeera.com/xml/rss/all.xml"
+        },
+        {
+          "name": "NPR World",
+          "url": "https://feeds.npr.org/1004/rss.xml"
+        },
+        {
+          "name": "BBC Sport",
+          "url": "https://feeds.bbci.co.uk/sport/rss.xml"
+        },
+        {
+          "name": "Guardian Sport",
+          "url": "https://www.theguardian.com/sport/rss"
+        },
+        {
+          "name": "ESPN",
+          "url": "https://www.espn.com/espn/rss/news"
+        },
+        {
+          "name": "Guardian Fashion",
+          "url": "https://www.theguardian.com/fashion/rss"
+        },
+        {
+          "name": "Vogue",
+          "url": "https://www.vogue.com/feed/rss"
+        },
+        {
+          "name": "BBC Culture",
+          "url": "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml"
+        }
       ]
     }
   ]
