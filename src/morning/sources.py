@@ -253,10 +253,16 @@ def fetch_creator_latest(creator: dict, hours: int = 24 * 8) -> Optional[dict]:
     feed = feedparser.parse(_get(rss).content)
     if not feed.entries:
         return None
-    e = feed.entries[0]
-    t = e.get("published_parsed") or e.get("updated_parsed")
-    ts = datetime.fromtimestamp(calendar.timegm(t), tz=timezone.utc) if t else None
+
+    def _ts(entry):
+        t = entry.get("published_parsed") or entry.get("updated_parsed")
+        return datetime.fromtimestamp(calendar.timegm(t), tz=timezone.utc) if t else None
+
+    # RSS 不一定照時間排，取最新的一集
+    e = max(feed.entries, key=lambda x: _ts(x) or datetime.min.replace(tzinfo=timezone.utc))
+    ts = _ts(e)
     if ts and datetime.now(timezone.utc) - ts > timedelta(hours=hours):
+        log.info(f"   ℹ️ {creator['name']}：最近 {hours // 24} 天沒有新一集")
         return None
     link = _safe_url(e.get("link")) or _safe_url(feed.feed.get("link"))
     return {
