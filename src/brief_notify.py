@@ -169,6 +169,14 @@ def render_charts(brief: dict) -> list:
 _FONT = "-apple-system,'Segoe UI','Noto Sans TC','Microsoft JhengHei',sans-serif"
 
 
+def _name(brief: dict) -> str:
+    return brief.get("name") or "時事早報"
+
+
+def _emoji(brief: dict) -> str:
+    return brief.get("emoji") or "📰"
+
+
 def _h2(text: str) -> str:
     return (f'<h2 style="font-size:17px;margin:26px 0 6px;padding-bottom:5px;border-bottom:2px solid #e5e7eb;">'
             f"{html.escape(text)}</h2>")
@@ -180,12 +188,12 @@ def render_email_html(brief: dict, charts: list, img_src=lambda i: f"cid:chart{i
     p = [
         f'<div style="font-family:{_FONT};max-width:680px;margin:0 auto;color:#111827;line-height:1.65;">',
         '<div style="background:#111827;color:#fff;padding:22px 24px;border-radius:12px 12px 0 0;">'
-        f'<div style="font-size:13px;color:#9ca3af;letter-spacing:.5px;">📰 時事早報 · {e(brief["date"])}</div>'
+        f'<div style="font-size:13px;color:#9ca3af;letter-spacing:.5px;">{e(_emoji(brief))} {e(_name(brief))} · {e(brief["date"])}</div>'
         f'<div style="font-size:21px;font-weight:700;margin-top:6px;">{e(brief.get("headline", ""))}</div></div>',
         '<div style="padding:4px 24px 24px;border:1px solid #e5e7eb;border-top:none;border-radius:0 0 12px 12px;">',
     ]
 
-    topics = [s.get("topic", "") for s in brief["sections"] if _items(s)]
+    topics = [s.get("topic", "") for s in brief["sections"] if _items(s) or s.get("text")]
     if topics:
         p.append(f'<p style="font-size:13px;color:#6b7280;margin:14px 0 0;">今天：{e(" · ".join(topics))}</p>')
 
@@ -205,7 +213,7 @@ def render_email_html(brief: dict, charts: list, img_src=lambda i: f"cid:chart{i
 
     for section in brief["sections"]:
         items = _items(section)
-        if not items:
+        if not items and not section.get("text"):
             continue
         p.append(_h2(section.get("topic", "")))
         for it in items:
@@ -224,6 +232,9 @@ def render_email_html(brief: dict, charts: list, img_src=lambda i: f"cid:chart{i
             if it.get("summary"):
                 p.append(f'<div style="font-size:14px;margin-top:6px;color:#1f2937;">{e(it["summary"])}</div>')
             p.append("</div>")
+        if section.get("text"):
+            for para in str(section["text"]).split("\n\n"):
+                p.append(f'<p style="font-size:14px;color:#1f2937;white-space:pre-line;margin:8px 0;">{e(para)}</p>')
         if section.get("note"):
             p.append(f'<div style="font-size:12px;color:#9ca3af;">{e(section["note"])}</div>')
 
@@ -240,18 +251,21 @@ def render_email_html(brief: dict, charts: list, img_src=lambda i: f"cid:chart{i
             f'color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-size:14px;">'
             f"看完整版（Claude Doc）</a></div>"
         )
-    p.append('<p style="font-size:12px;color:#9ca3af;margin-top:18px;">由 Claude 整理，Podcast-digest 自動寄送</p>')
+    footer = brief.get("footer") or "由 Claude 整理，Podcast-digest 自動寄送"
+    p.append(f'<p style="font-size:12px;color:#9ca3af;margin-top:18px;">{e(footer)}</p>')
     p.append("</div></div>")
     return "".join(p)
 
 
 def render_plain_text(brief: dict) -> str:
-    lines = [f"時事早報 {brief['date']}", brief.get("headline", "")]
+    lines = [f"{_name(brief)} {brief['date']}", brief.get("headline", "")]
     for section in brief["sections"]:
         items = _items(section)
-        if not items:
+        if not items and not section.get("text"):
             continue
         lines += ["", f"【{section.get('topic', '')}】"]
+        if section.get("text"):
+            lines.append(str(section["text"]))
         for it in items:
             lines.append(f"• {it['title']}" + (f"（{it['source']}）" if it.get("source") else ""))
             if it.get("summary"):
@@ -264,12 +278,12 @@ def render_plain_text(brief: dict) -> str:
 
 
 def build_email(brief: dict, charts: list, sender: str, recipients: list) -> MIMEMultipart:
-    subject = f"時事早報 {brief['date']}"
+    subject = f"{_name(brief)} {brief['date']}"
     if brief.get("headline"):
         subject += f"｜{brief['headline']}"
     root = MIMEMultipart("related")
     root["Subject"] = subject
-    root["From"] = f"時事早報 <{sender}>"
+    root["From"] = f"{_name(brief)} <{sender}>"
     root["To"] = ", ".join(recipients)
     alt = MIMEMultipart("alternative")
     alt.attach(MIMEText(render_plain_text(brief), "plain", "utf-8"))
@@ -351,7 +365,7 @@ def build_line_flex(brief: dict, per_section: int = LINE_MAX_ITEMS_PER_SECTION) 
         "header": {
             "type": "box", "layout": "vertical", "backgroundColor": "#111827", "paddingAll": "18px",
             "contents": [
-                {"type": "text", "text": f"📰 時事早報 · {_short_date(brief['date'])}", "size": "xs", "color": "#9ca3af"},
+                {"type": "text", "text": f"{_emoji(brief)} {_name(brief)} · {_short_date(brief['date'])}", "size": "xs", "color": "#9ca3af"},
                 {"type": "text", "text": headline[:120] or "今日重點", "size": "md", "weight": "bold",
                  "color": "#ffffff", "wrap": True, "margin": "sm"},
             ],
@@ -359,7 +373,7 @@ def build_line_flex(brief: dict, per_section: int = LINE_MAX_ITEMS_PER_SECTION) 
         "body": {"type": "box", "layout": "vertical", "paddingAll": "18px", "paddingTop": "6px", "contents": body},
         "footer": {"type": "box", "layout": "vertical", "paddingAll": "14px", "contents": footer},
     }
-    alt = f"時事早報 {_short_date(brief['date'])}：{headline}"[:400]
+    alt = f"{_name(brief)} {_short_date(brief['date'])}：{headline}"[:400]
     return {"type": "flex", "altText": alt, "contents": bubble}
 
 
@@ -416,18 +430,24 @@ def _discord_section_desc(items: list, summary_len: int) -> str:
     return "\n".join(lines).strip()[:DISCORD_DESC_LIMIT]
 
 
+def _clip_text(text: str, n: int) -> str:
+    text = str(text or "").strip()
+    return text if len(text) <= n else text[: n - 1] + "…"
+
+
 def build_discord(brief: dict, charts: list) -> dict:
     doc_url = _safe_url(brief.get("doc_url"))
-    sections = [s for s in brief["sections"] if _items(s)][: 10 - 1 - len(charts)]
+    sections = [s for s in brief["sections"] if _items(s) or s.get("text")][: 10 - 1 - len(charts)]
     embeds = []
     for summary_len in (400, 200, 120, 60, 0):
-        embeds = [{"title": f"📰 時事早報 · {brief['date']}"[:256],
+        embeds = [{"title": f"{_emoji(brief)} {_name(brief)} · {brief['date']}"[:256],
                    "description": brief.get("headline", "")[:DISCORD_DESC_LIMIT], "color": 0x111827}]
         if doc_url:
             embeds[0]["url"] = doc_url
         for i, s in enumerate(sections):
             embeds.append({"title": (s.get("topic", "") or "其他")[:256], "color": _DISCORD_COLORS[i % 6],
-                           "description": _discord_section_desc(_items(s), summary_len)})
+                           "description": _discord_section_desc(_items(s), summary_len)
+                           or _clip_text(s.get("text", ""), max(summary_len * 3, 300))})
         for i, ch in enumerate(charts):
             c = ch["chart"]
             desc = c.get("note", "")
@@ -442,7 +462,7 @@ def build_discord(brief: dict, charts: list) -> dict:
         total = sum(len(x.get("title", "")) + len(x.get("description", "")) for x in embeds)
         if total <= DISCORD_EMBED_TOTAL:
             break
-    return {"username": "時事早報", "embeds": embeds, "allowed_mentions": {"parse": []}}
+    return {"username": _name(brief), "embeds": embeds, "allowed_mentions": {"parse": []}}
 
 
 def send_discord(brief: dict, charts: list):

@@ -1,0 +1,66 @@
+{
+  "_說明": "每天早上三份早報的來源設定。改這個檔就能換來源，不用改程式。type 省略 = 一般 RSS；cnyes = 鉅亨網 API。摘要用 Gemini（GOOGLE_API_KEY），失敗時改寄標題清單，照樣送達。",
+  "gemini_models": ["gemini-2.5-flash", "gemini-2.5-flash-lite"],
+  "news_hours": 30,
+  "briefs": [
+    {
+      "id": "finance",
+      "name": "金融早報",
+      "emoji": "💹",
+      "market": true,
+      "solomon": true,
+      "podcasts": ["gooaye"],
+      "max_items": 6,
+      "focus": "台股、美股、總經與央行、半導體與 AI 供應鏈對市場的影響。優先挑會影響隔天台股的消息。",
+      "feeds": [
+        {"name": "鉅亨網", "type": "cnyes", "category": "tw_stock"},
+        {"name": "鉅亨網", "type": "cnyes", "category": "wd_stock"},
+        {"name": "中央社財經", "url": "https://feeds.feedburner.com/rsscna/finance"},
+        {"name": "Yahoo 股市", "url": "https://tw.stock.yahoo.com/rss?category=tw-market"},
+        {"name": "CNBC", "url": "https://www.cnbc.com/id/20910258/device/rss/rss.html"},
+        {"name": "Fed", "url": "https://www.federalreserve.gov/feeds/press_all.xml"}
+      ]
+    },
+    {
+      "id": "current",
+      "name": "時事早報",
+      "emoji": "🌏",
+      "podcasts": ["on-the-way-to-work"],
+      "max_items": 6,
+      "focus": "台灣、兩岸與國際的重要時事，政治、社會、生活。不要財經細節和個股。",
+      "feeds": [
+        {"name": "中央社政治", "url": "https://feeds.feedburner.com/rsscna/politics"},
+        {"name": "中央社國際", "url": "https://feeds.feedburner.com/rsscna/intworld"},
+        {"name": "中央社兩岸", "url": "https://feeds.feedburner.com/rsscna/mainland"},
+        {"name": "中央社社會", "url": "https://feeds.feedburner.com/rsscna/social"},
+        {"name": "中央社生活", "url": "https://feeds.feedburner.com/rsscna/lifehealth"},
+        {"name": "BBC 中文", "url": "https://feeds.bbci.co.uk/zhongwen/trad/rss.xml"}
+      ]
+    },
+    {
+      "id": "ai",
+      "name": "AI 早報",
+      "emoji": "🤖",
+      "github_trending": true,
+      "max_items": 8,
+      "focus": "AI 模型與產品發布、公司與產業動態、政策與監管、台灣相關。只寫來源裡有的事實，產品、價格、日期以來源原文為準。",
+      "categories": ["模型與產品發布", "公司與產業動態", "政策與監管", "台灣相關"],
+      "creators": [
+        {
+          "name": "科技浪 Tech.wav（哈利說）",
+          "apple_id": "1702409419",
+          "fallback_rss": "https://feed.firstory.me/rss/user/cm3o5681s06e801v3fxpjehwb"
+        }
+      ],
+      "feeds": [
+        {"name": "OpenAI", "url": "https://openai.com/news/rss.xml"},
+        {"name": "Google AI", "url": "https://blog.google/technology/ai/rss/"},
+        {"name": "TechCrunch", "url": "https://techcrunch.com/category/artificial-intelligence/feed/"},
+        {"name": "iThome", "url": "https://www.ithome.com.tw/rss"},
+        {"name": "中央社科技", "url": "https://feeds.feedburner.com/rsscna/technology"},
+        {"name": "Simon Willison", "url": "https://simonwillison.net/atom/everything/"},
+        {"name": "Hacker News", "url": "https://hnrss.org/frontpage?points=250"}
+      ]
+    }
+  ]
+}

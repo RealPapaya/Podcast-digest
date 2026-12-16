@@ -1,0 +1,111 @@
+name: 每日早報（金融、時事、AI）
+
+# 整個流程在這裡跑：抓 RSS／行情 → Gemini 免費額度寫摘要 → 寄 Gmail、LINE、Discord。
+# 不經過 Claude，不花 Claude token，也不需要 Claude 那邊的 GitHub 權限。
+# 說明見 docs/brief-redesign-plan.md。
+#
+# 觸發：
+#   1. 準時觸發（建議）：外部排程在 08:00 呼叫 workflow_dispatch，見計畫文件第 5 節
+#   2. GitHub 自己的排程當保底：GitHub 排程常延遲好幾個小時，所以排早一點、排兩次；
+#      同一天寄過就自動略過，不會重複寄
+#   3. 手動：Actions 頁面按 Run workflow（可選試跑、強制重寄）
+
+on:
+  schedule:
+    - cron: "23 22 * * *"   # 台灣 06:23
+    - cron: "47 23 * * *"   # 台灣 07:47
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "試跑：只產生預覽（artifact），不寄送"
+        type: boolean
+        default: false
+      force:
+        description: "今天寄過也再寄一次"
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - "briefs.json"
+      - "src/morning/**"
+      - "src/brief_notify.py"
+      - ".github/workflows/morning-brief.yml"
+
+concurrency:
+  group: morning-brief
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  brief:
+    name: 產生並寄出早報
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # 用最新的 main（而不是觸發當下的 commit），才看得到前一次寫進 state.json 的「今天寄過了」
+      - name: ✅ Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.head_ref || github.ref_name }}
+
+      - name: 🐍 Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: 📦 安裝套件和中文字型
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends fonts-noto-cjk > /dev/null
+          pip install -q -r requirements.txt matplotlib
+
+      - name: ♻️ 取回節目摘要（股癌、通勤十分鐘）
+        uses: actions/cache/restore@v4
+        with:
+          path: .digests
+          key: podcast-digests-${{ github.run_id }}
+          restore-keys: podcast-digests-
+
+      # PR 一律試跑；手動可選試跑；排程一律正式寄
+      - name: 🚀 產生並寄出
+        env:
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          RECIPIENT_EMAIL: ${{ secrets.RECIPIENT_EMAIL }}
+          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+          LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          SOLOMON_BRIEF_URL: ${{ secrets.SOLOMON_BRIEF_URL }}
+          EVENT: ${{ github.event_name }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          args=()
+          if [ "$EVENT" = "pull_request" ] || [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          [ "$FORCE" = "true" ] && args+=(--force)
+          python -m src.morning.run "${args[@]}"
+
+      # 預覽只在試跑時產生。公開 repo 的 artifact 登入 GitHub 的人都能下載，所以預覽裡不放 Solomon 內容，3 天後刪除
+      - name: 👀 上傳預覽
+        if: always() && (github.event_name == 'pull_request' || inputs.dry_run)
+        uses: actions/upload-artifact@v4
+        with:
+          name: morning-brief-preview
+          path: brief_preview/
+          retention-days: 3
+          if-no-files-found: ignore
+
+      - name: 💾 記下今天寄過了
+        if: success() && github.event_name != 'pull_request' && github.ref_name == 'main' && inputs.dry_run != true
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add state.json
+          git diff --staged --quiet && exit 0
+          git commit -m "chore: morning brief sent [skip ci]"
+          git pull --rebase --autostash origin main
+          git push
