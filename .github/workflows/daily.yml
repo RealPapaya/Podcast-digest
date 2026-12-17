@@ -49,7 +49,15 @@ jobs:
       - name: 📦 安裝 Python 套件
         run: pip install -r requirements.txt
 
-            # ── 4. 執行主程式 ─────────────────────────────────────────
+      # ── 3b. 取回上次存的各節目摘要（給每日早報用）────────────
+      - name: ♻️ 取回節目摘要快取
+        uses: actions/cache/restore@v4
+        with:
+          path: .digests
+          key: podcast-digests-${{ github.run_id }}
+          restore-keys: podcast-digests-
+
+      # ── 4. 執行主程式 ─────────────────────────────────────────
       - name: 🚀 執行 Digest Pipeline
         env:
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
@@ -81,6 +89,14 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
 
+      # ── 4c. 把這次的節目摘要存起來，早報 workflow 會讀 ──────────
+      - name: 💾 存節目摘要快取
+        uses: actions/cache/save@v4
+        if: always() && github.event.inputs.dry_run != 'true' && hashFiles('.digests/*.json') != ''
+        with:
+          path: .digests
+          key: podcast-digests-${{ github.run_id }}
+
       # ── 5. 儲存狀態（記錄已處理的集數）──────────────────────
       - name: 💾 提交狀態更新
         run: |
@@ -88,6 +104,7 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add state.json
           git diff --staged --quiet || git commit -m "chore: update state [skip ci]"
+          git pull --rebase --autostash origin main || true
           git push
         # 即使主程式失敗也嘗試儲存狀態；試跑和只檢查 RSS 時不存
         if: always() && github.event.inputs.dry_run != 'true' && github.event.inputs.check_feeds != 'true'

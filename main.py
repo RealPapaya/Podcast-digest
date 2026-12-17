@@ -95,6 +95,24 @@ def save_state(state: dict):
     )
 
 
+DIGESTS_DIR = Path(".digests")
+
+
+def save_digest(show: dict, episode: dict, digest: dict):
+    """存最新一集的摘要給每日早報用（.digests/ 不進 git，由 Actions cache 帶到早報 workflow）。"""
+    from datetime import datetime, timezone
+
+    DIGESTS_DIR.mkdir(exist_ok=True)
+    data = {
+        "show_id": show["id"],
+        "type": show["type"],
+        "saved_at": datetime.now(timezone.utc).isoformat(),
+        "episode": {k: episode.get(k, "") for k in ("title", "ep_number", "date", "link", "guid")},
+        "digest": digest,
+    }
+    (DIGESTS_DIR / f"{show['id']}.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+
 def mark_done(state: dict, show: dict, episode: dict):
     state["shows"][show["id"]] = {
         "last_processed_guid": episode["guid"],
@@ -257,6 +275,8 @@ def main():
             failures += 1
             continue
         log.info("✅ AI 分析完成")
+        if not args.dry_run:
+            save_digest(show, episode, digest)
 
         if show["type"] == "investing":
             deliver_investing(show, episode, digest, args.dry_run)
