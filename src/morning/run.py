@@ -6,8 +6,8 @@
   1. 抓新聞（RSS、鉅亨網 API）、行情（yfinance、證交所）、GitHub Trending、Podcast 摘要、
      muse 每天寄的整理信（IMAP）、Solomon 盤前快報（同一個 Actions 先跑）
   2. 每份早報呼叫一次 Gemini 挑重點寫摘要（免費額度內）；失敗就寄標題清單
-  3. 用 brief_notify 的版面寄出：Email 每份一封、Discord 每份一則、LINE 每份一則
-     （LINE 一次推送多則只算 1 則額度）
+  3. 四份合成一份寄出（src/morning/combined.py）：Email 一封分四段、Discord 一則、
+     LINE 一則（左右滑的四張卡，算 1 則額度）
 
 用法：
   python -m src.morning.run                # 正式寄出（今天寄過就略過）
@@ -26,8 +26,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from src import brief_notify as bn
-from src.morning import compose, sources
+from src.morning import combined, compose, sources
 from src.morning.sources import TPE
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s", datefmt="%H:%M:%S")
@@ -38,8 +37,6 @@ log = logging.getLogger("morning")
 CONFIG_FILE = Path("briefs.json")
 STATE_FILE = Path("state.json")
 PREVIEW_DIR = Path("brief_preview")
-LINE_MESSAGE_MAX_BYTES = 28_000  # 單則 Flex 上限 30KB
-LINE_MAX_MESSAGES = 5  # 一次推送最多 5 則
 
 
 # ── 各區塊 ──────────────────────────────────────────────────────
@@ -197,6 +194,8 @@ def build_brief(cfg: dict, brief: dict, shows: dict, today: str) -> dict:
         footer += f" 今天讀不到：{'、'.join(dict.fromkeys(failed))}。"
     return {
         "id": brief["id"],
+        "used_ai": used_ai,
+        "failed": list(dict.fromkeys(failed)),
         "name": brief["name"],
         "emoji": brief["emoji"],
         "date": today,
@@ -207,71 +206,37 @@ def build_brief(cfg: dict, brief: dict, shows: dict, today: str) -> dict:
     }
 
 
-# ── 寄送 ────────────────────────────────────────────────────────
+# ── 寄送（四份合成一份） ───────────────────────────────────────
 
 
-def build_line_messages(payloads: list) -> list:
-    """每份早報一則 Flex 訊息；一次推送最多 5 則，整次只算 1 則額度。"""
-    msgs = []
-    for p in payloads[:LINE_MAX_MESSAGES]:
-        msg = None
-        for n in (4, 3, 2, 1):
-            msg = bn.build_line_flex(p, n)
-            if len(json.dumps(msg, ensure_ascii=False).encode("utf-8")) <= LINE_MESSAGE_MAX_BYTES:
-                break
-        msgs.append(msg)
-    return msgs
+def deliver(c: dict) -> dict:
+    charts = combined.render_charts(c)
+    return {"gmail": [combined.send_gmail(c, charts)],
+            "discord": [combined.send_discord(c, charts)],
+            "line": [combined.send_line(c)]}
 
 
-def send_line(payloads: list):
-    import requests
-
-    token, user_id = os.environ.get("LINE_CHANNEL_ACCESS_TOKEN"), os.environ.get("LINE_USER_ID")
-    if not token or not user_id:
-        log.info("LINE 沒設定，略過")
-        return None
-    msgs = build_line_messages(payloads)
-    try:
-        resp = requests.post(bn.LINE_API_URL, timeout=15, json={"to": user_id, "messages": msgs},
-                             headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
-    except requests.RequestException as exc:
-        log.error(f"❌ LINE 連線失敗：{type(exc).__name__}")
-        return False
-    if resp.status_code == 200:
-        log.info(f"✅ LINE 已推送 {len(msgs)} 則（一次推送，算 1 則額度）")
-        return True
-    log.error(f"❌ LINE 推送失敗 HTTP {resp.status_code}：{resp.text[:300]}")
-    return False
-
-
-def deliver(payloads: list) -> dict:
-    results = {"gmail": [], "discord": []}
-    for p in payloads:
-        charts = bn.render_charts(p)
-        results["gmail"].append(bn.send_gmail(p, charts))
-        results["discord"].append(bn.send_discord(p, charts))
-    results["line"] = [send_line(payloads)]
-    return results
-
-
-def dry_run(payloads: list) -> None:
+def dry_run(c: dict) -> None:
     from src.notify import validate_line
 
     # 公開 repo 的 artifact 登入 GitHub 的人都能下載，所以預覽不放 Solomon 的內容
-    payloads = [{**p, "sections": [{**s, "text": "（試跑預覽不放 Solomon 內容）"} if s.get("topic") == "SOLOMON" else s
-                                   for s in p["sections"]]} for p in payloads]
-    for p in payloads:
-        out = PREVIEW_DIR / p["id"]
-        out.mkdir(parents=True, exist_ok=True)
-        charts = bn.render_charts(p)
-        for i, ch in enumerate(charts):
-            (out / f"chart{i}.png").write_bytes(ch["png"])
-        (out / "email.html").write_text(bn.render_email_html(p, charts, img_src=lambda i: f"chart{i}.png"), encoding="utf-8")
-        (out / "discord.json").write_text(json.dumps(bn.build_discord(p, charts), ensure_ascii=False, indent=2), encoding="utf-8")
-        (out / "payload.json").write_text(json.dumps(p, ensure_ascii=False, indent=2), encoding="utf-8")
-    msgs = build_line_messages(payloads)
-    (PREVIEW_DIR / "line.json").write_text(json.dumps(msgs, ensure_ascii=False, indent=2), encoding="utf-8")
-    validate_line(msgs)
+    c = {**c, "parts": [{**pt, "sections": [{**s, "text": "（試跑預覽不放 Solomon 內容）"} if s.get("topic") == "SOLOMON" else s
+                                             for s in pt["sections"]]} for pt in c["parts"]]}
+    PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
+    charts = combined.render_charts(c)
+    for n, (_, ch) in enumerate(charts):
+        (PREVIEW_DIR / f"chart{n}.png").write_bytes(ch["png"])
+    (PREVIEW_DIR / "email.html").write_text(combined.render_email_html(c, charts, img_src=lambda n: f"chart{n}.png"),
+                                            encoding="utf-8")
+    discord = combined.build_discord(c, charts)
+    (PREVIEW_DIR / "discord.json").write_text(json.dumps(discord, ensure_ascii=False, indent=2), encoding="utf-8")
+    line = combined.build_line_message(c)
+    (PREVIEW_DIR / "line.json").write_text(json.dumps([line], ensure_ascii=False, indent=2), encoding="utf-8")
+    log.info(f"Discord 1 則 {len(discord['embeds'])} 張卡，"
+             f"{sum(len(x.get('title', '')) + len(x.get('description', '')) for x in discord['embeds'])} 字；"
+             f"LINE 1 則 {len(line['contents']['contents'])} 張卡，"
+             f"{len(json.dumps(line, ensure_ascii=False).encode('utf-8'))} bytes")
+    validate_line([line])
     log.info(f"預覽已寫到 {PREVIEW_DIR}/")
 
 
@@ -295,12 +260,13 @@ def main(argv=None) -> int:
     shows = {s["id"]: s["name"] for s in json.loads(Path("shows.json").read_text(encoding="utf-8"))["shows"]}
     briefs = [b for b in cfg["briefs"] if not args.only or b["id"] == args.only]
     payloads = [build_brief(cfg, b, shows, today) for b in briefs]
+    c = combined.combine(payloads, today)
 
     if args.dry_run:
-        dry_run(payloads)
+        dry_run(c)
         return 0
 
-    results = deliver(payloads)
+    results = deliver(c)
     flat = {k: v for k, v in results.items()}
     ok = [k for k, v in flat.items() if any(r is True for r in v)]
     failed = [k for k, v in flat.items() if any(r is False for r in v)]

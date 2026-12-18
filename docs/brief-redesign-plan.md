@@ -2,13 +2,14 @@
 
 > 2026-12-16。取代 `docs/brief-delivery-plan.md` 的送達方式。程式在同一個 PR。
 > 12/16 第二版：加第四份「全球早報」、AI 早報讀 muse 的整理信、SOLOMON 改在 Actions 裡跑、LINE 改成每份一則。
+> 12/18 第三版：四份合成一份寄出——一封信分四段，Discord 一則，LINE 一則（左右滑的四張卡）。內容還是四份各自用 Gemini 整理。
 
 ## 1. 結論
 
 - **整條流程搬進這個 repo 的 GitHub Actions**：抓資料、寫摘要、寄送都在 `morning-brief.yml` 裡做，不再經過 Claude 的雲端排程，所以不會再被「排程拿不到 repo 權限」擋住（12/12–12/16 每天失敗的原因）。
 - **不花 Claude token**。摘要改用 Gemini，用 repo 裡本來就有的 `GOOGLE_API_KEY`，每天 4 次呼叫、總共約 3–5 萬 token，在免費額度內。Gemini 掛掉時改寄「標題＋原文連結」清單，照樣送達。
 - **準時要靠外部觸發**：GitHub 自己的排程這兩週平均延遲 7–19 小時（股癌 workflow 排 10:00，實際 17:00–05:00 才跑），所以 08:00 由 Google Apps Script 按下 Run workflow；GitHub 排程只當保底，同一天只寄一次。
-- **送達**：Gmail 每份一封、Discord 每份一則、LINE 每份一則。LINE 四則放在同一次推送，只算 1 則額度（[LINE 計算方式](https://developers.line.biz/en/tips/2026/05/28/how-to-count-messages/)：次數 × 收件人數）。
+- **送達**：四份合成一份（`src/morning/combined.py`）。Gmail 一封分四段（金融、時事、AI、全球）、Discord 一則（每段一張卡）、LINE 一則 Flex（左右滑的四張卡），只算 1 則額度（[LINE 計算方式](https://developers.line.biz/en/tips/2026/05/28/how-to-count-messages/)：次數 × 收件人數）。
 
 ## 2. 四份早報的內容與來源
 
@@ -98,7 +99,7 @@ GitHub 排程不保證時間，而且實測延遲很大：
 | Claude | 0（不再每天跑 Claude 排程寫早報） | 0 |
 | Gemini 2.5 Flash（備援 2.5 Flash-Lite） | 每天 4 次呼叫，每次約 3–6 千 token 輸入、1–2 千輸出 | 免費額度內（免費層有每日次數上限，見 [Gemini rate limits](https://ai.google.dev/gemini-api/docs/rate-limits)；若用付費價約每天不到 US$0.02，未確認最新價格：[Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing)） |
 | GitHub Actions | 公開 repo | 免費 |
-| LINE | 每天 1 則額度（四則放在同一次推送） | 台灣輕用量方案每月 200 則免費，一個月約 30 則 |
+| LINE | 每天 1 則額度（一則左右滑的四張卡） | 台灣輕用量方案每月 200 則免費，一個月約 30 則 |
 | Gmail、Discord | SMTP、webhook | 免費 |
 
 注意：Gemini 免費層的資料可能被 Google 用來改善產品（Google 條款），內容都是公開新聞，影響不大。
