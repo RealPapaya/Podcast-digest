@@ -98,6 +98,7 @@ def render_charts(brief: dict) -> list:
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
         from matplotlib import font_manager
+        from matplotlib.ticker import FuncFormatter
     except ImportError:
         log.warning("沒有 matplotlib，略過圖表")
         return []
@@ -122,6 +123,12 @@ def render_charts(brief: dict) -> list:
     })
     palette = ["#2563eb", "#f97316", "#16a34a", "#9333ea"]
 
+    def _num(v):
+        """1,234 / 36,814.39 / 34.3 — no scientific notation."""
+        if abs(v) >= 1000:
+            return f"{v:,.0f}" if float(v).is_integer() else f"{v:,.2f}".rstrip("0").rstrip(".")
+        return f"{v:,.2f}".rstrip("0").rstrip(".")
+
     out = []
     for c in charts:
         try:
@@ -137,15 +144,16 @@ def render_charts(brief: dict) -> list:
                     xs = [p - 0.4 + width * (i + 0.5) for p in x]
                     bars = ax.bar(xs, vals, width=width * 0.9, color=palette[i % 4], label=s.get("name", ""))
                     if n == 1 and len(vals) <= 12:
-                        ax.bar_label(bars, fmt="{:,.4g}", fontsize=8, color="#374151", padding=2)
+                        ax.bar_label(bars, labels=[_num(v) for v in vals], fontsize=8, color="#374151", padding=2)
             else:
                 for i, s in enumerate(series):
                     vals = [float(v) if v is not None else float("nan") for v in s["values"]]
                     ax.plot(x, vals, color=palette[i % 4], linewidth=2, marker="o", markersize=3.5,
                             label=s.get("name", ""))
                     if vals and vals[-1] == vals[-1]:
-                        ax.annotate(f"{vals[-1]:,.4g}", (x[-1], vals[-1]), textcoords="offset points",
+                        ax.annotate(_num(vals[-1]), (x[-1], vals[-1]), textcoords="offset points",
                                     xytext=(4, 4), fontsize=8, color=palette[i % 4])
+            ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: _num(v)))
             ax.set_xticks(x)
             many = len(labels) > 8
             ax.set_xticklabels(labels, rotation=45 if many else 0, ha="right" if many else "center")
